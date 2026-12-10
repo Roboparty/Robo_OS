@@ -1,0 +1,102 @@
+name: Publish Image (整机镜像入库)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_repo:
+        description: 镜像所在 GitHub 仓库（用 GH Release）
+        required: false
+        default: Roboparty/roboparty_build
+      release_tag:
+        description: Release tag（留空则从 source_urls 下载）
+        required: false
+        default: ""
+      asset_pattern:
+        description: Release 资产 glob
+        required: false
+        default: "*.img.xz*"
+      source_urls:
+        description: 直接下载 URL（每行一个，release_tag 为空时使用）
+        required: false
+        default: ""
+      version:
+        description: 版本（留空则从 tag 去掉前缀 v）
+        required: false
+        default: ""
+      channel:
+        description: 发布通道
+        type: choice
+        options:
+          - stable
+          - testing
+        default: stable
+      keep:
+        description: 每个通道保留的版本数（0 = 全部保留）
+        required: false
+        default: "3"
+
+concurrency:
+  group: image-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: [self-hosted, apt]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Prepare images dir
+        run: |
+          sudo mkdir -p /srv/apt/images
+          sudo chown -R "$(id -un):$(id -gn)" /srv/apt/images
+
+      - name: Download from GitHub release
+        if: ${{ inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.APT_ROUTE_TOKEN || secrets.GITHUB_TOKEN }}
+          HTTPS_PROXY: http://127.0.0.1:7890
+        run: |
+          mkdir -p incoming
+          gh release download "${{ inputs.release_tag }}" \
+            -R "${{ inputs.release_repo }}" \
+            -p "${{ inputs.asset_pattern }}" \
+            -D incoming
+
+      - name: Download from URLs
+        if: ${{ inputs.release_tag == '' && inputs.source_urls != '' }}
+        env:
+          SOURCE_URLS: ${{ inputs.source_urls }}
+        run: |
+          mkdir -p incoming
+          while IFS= read -r url; do
+            url="${url//[[:space:]]/}"
+            [[ -z "$url" ]] && continue
+            echo "fetching $url"
+            curl -fL --retry 3 --connect-timeout 20 \
+              -o "incoming/$(basename "$url")" "$url"
+          done <<< "$SOURCE_URLS"
+
+      - name: Resolve version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          version="${INPUT_VERSION}"
+          if [[ -z "$version" ]]; then
+            version="${INPUT_TAG#v}"
+          fi
+          [[ -n "$version" ]] || { echo "::error::version is required"; exit 1; }
+          echo "IMAGE_VERSION=$version" >> "$GITHUB_ENV"
+          echo "version: $version"
+
+      - name: Publish to APT host
+        run: |
+          shopt -s nullglob
+          files=(incoming/*)
+          (( ${#files[@]} )) || { echo "::error::no image files downloaded"; exit 1; }
+          python3 scripts/publish_image.py \
+            --version "$IMAGE_VERSION" \
+            --channel "${{ inputs.channel }}" \
+            --keep "${{ inputs.keep }}" \
+            "${files[@]}"

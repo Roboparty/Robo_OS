@@ -75,8 +75,10 @@ routing:
     - pattern: "roboparty-start_*_all.deb"
     - pattern: "roboparty-all_*_all.deb"
     # roboparty_deploy：预构建 colcon 部署工作区（appliance bundle）。
-    - pattern: "roboparty-deploy_*_amd64.deb"
-    - pattern: "roboparty-deploy_*_arm64.deb"
+    # 资产按 ROS 发行版带后缀（_amd64_humble.deb / _amd64_jazzy.deb 等），
+    # APT 只收 jazzy 构建，避免同名同版本的两个 amd64 deb 冲突。
+    - pattern: "roboparty-deploy_*_amd64_jazzy.deb"
+    - pattern: "roboparty-deploy_*_arm64_jazzy.deb"
 
     # 运控与硬件
     - pattern: "roboparty-motors_*_amd64.deb"

@@ -8,6 +8,10 @@ on:
       - 'scripts/bot_inject.sh'
   workflow_dispatch:
 
+concurrency:
+  group: apt-sync
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: [self-hosted, apt]

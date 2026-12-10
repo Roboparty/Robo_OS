@@ -1,0 +1,42 @@
+name: Sync armbian-config (定时跟踪最新版)
+
+on:
+  schedule:
+    # Daily at 03:00 UTC. armbian-config is pinned per build by resolving the
+    # version from the APT index, so refreshing the pool here is enough.
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: apt-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: [self-hosted, apt]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Prepare dirs
+        run: |
+          sudo mkdir -p /srv/apt-incoming /srv/apt
+          sudo chown -R $(whoami):$(whoami) /srv/apt-incoming /srv/apt
+
+      - name: Download & route
+        env:
+          GH_TOKEN: ${{ secrets.APT_ROUTE_TOKEN || secrets.GITHUB_TOKEN }}
+          ROUTE_DEBS_PROXY: http://127.0.0.1:7890
+          ROUTE_DEBS_TIMEOUT: "900"
+          # Refresh only armbian-config; leave every other package alone.
+          ROUTE_DEBS_ONLY_REPOS: armbian/configng
+        run: python3 scripts/route_debs.py --strict routing.yaml /srv/apt-incoming/
+
+      - name: Inject into APT repo
+        run: bash scripts/bot_inject.sh
+
+      - name: Verify APT contents
+        run: python3 scripts/verify_apt.py /srv/apt-incoming/manifest.json

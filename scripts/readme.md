@@ -182,7 +182,7 @@ sudo apt-get update
 sudo apt-get install roboparty-motors
 ```
 
-可用 suite：`common` / `robopi0` / `robopi1` / `robopi2` / `robopi3` / `x86`
+可用 suite：`common` / `robopi0` / `robopi1` / `robopi2` / `robopi3` / `robopi4` / `robopi5` / `x86`
 
 ---
 

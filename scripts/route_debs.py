@@ -84,9 +84,26 @@ def _gh_json(args, env):
     return None, detail
 
 
-def _download_with_mirror(repo, env):
+def _normalize_repo(entry):
+    """Return (repo, tag) for a repos entry.
+
+    An entry is either "owner/name" (latest release) or a mapping with
+    "repo" and an optional "tag" that pins a specific release.
+    """
+    if isinstance(entry, str):
+        return entry, None
+    if isinstance(entry, dict):
+        repo = entry.get('repo')
+        if not repo:
+            raise ValueError(f'repos entry missing "repo": {entry!r}')
+        return repo, entry.get('tag') or None
+    raise ValueError(f'invalid repos entry: {entry!r}')
+
+
+def _download_with_mirror(repo, env, tag=None):
     failures = []
-    data, error = _gh_json(['api', f'repos/{repo}/releases/latest'], env)
+    endpoint = f'repos/{repo}/releases/tags/{tag}' if tag else f'repos/{repo}/releases/latest'
+    data, error = _gh_json(['api', endpoint], env)
     if error:
         if _is_missing(error):
             print('   ⏭️ 无 release，跳过。')
@@ -138,12 +155,16 @@ def _download_with_mirror(repo, env):
     return failures
 
 
-def _download_with_gh(repo, env):
+def _download_with_gh(repo, env, tag=None):
     detail = ''
+    command = ['gh', 'release', 'download']
+    if tag:
+        command.append(tag)
+    command += ['-R', repo, '-p', '*.deb', '-D', TMP_DIR]
     for attempt in range(1, DOWNLOAD_RETRIES + 1):
         try:
             ret = subprocess.run(
-                ['gh', 'release', 'download', '-R', repo, '-p', '*.deb', '-D', TMP_DIR],
+                command,
                 capture_output=True, text=True, timeout=DOWNLOAD_TIMEOUT, env=env,
             )
         except subprocess.TimeoutExpired:
@@ -180,13 +201,27 @@ def download_all(repos):
     if ASSET_MIRRORS:
         print(f'ℹ️ 使用 Release 资产镜像: {", ".join(ASSET_MIRRORS)}')
 
+    # Optional allow-list: a scheduled job can refresh a single package without
+    # touching every other repo's latest release.
+    only = {
+        item.strip()
+        for item in os.environ.get('ROUTE_DEBS_ONLY_REPOS', '').split(',')
+        if item.strip()
+    }
+    if only:
+        print(f'ℹ️ 仅同步仓库: {", ".join(sorted(only))}')
+
     failures = []
-    for repo in repos:
-        print(f'📥 拉取 {repo} ...')
+    for entry in repos:
+        repo, tag = _normalize_repo(entry)
+        if only and repo not in only:
+            continue
+        label = f'{repo}@{tag}' if tag else repo
+        print(f'📥 拉取 {label} ...')
         if ASSET_MIRRORS:
-            failures.extend(_download_with_mirror(repo, env))
+            failures.extend(_download_with_mirror(repo, env, tag))
         else:
-            failures.extend(_download_with_gh(repo, env))
+            failures.extend(_download_with_gh(repo, env, tag))
     return failures
 
 

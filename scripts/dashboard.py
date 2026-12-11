@@ -77,7 +77,10 @@ def main():
     print("─" * 100)
 
     total = ok = fail = running = 0
-    for repo_full in repos:
+    for entry in repos:
+        repo_full = entry.get("repo") if isinstance(entry, dict) else entry
+        if not repo_full:
+            continue
         total += 1
         repo_name = repo_full.split("/")[-1]
 

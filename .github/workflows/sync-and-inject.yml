@@ -1,6 +1,10 @@
 name: Sync & Inject (搬运 + 入库)
 
 on:
+  schedule:
+    # 每小时检查一次新 Release。route_debs.py 会按上次同步的 tag 跳过未变化
+    # 的仓库，所以定时任务本身只产生少量 API 调用；有新版本才下载资产。
+    - cron: '0 * * * *'
   push:
     paths:
       - 'routing.yaml'

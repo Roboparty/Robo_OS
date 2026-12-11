@@ -372,7 +372,10 @@ def main():
 
     apt_versions = fetch_apt_versions()
     results = []
-    for repo in repos:
+    for entry in repos:
+        repo = entry.get("repo") if isinstance(entry, dict) else entry
+        if not repo:
+            continue
         try:
             results.append(collect(repo, token, apt_versions))
         except ApiError as exc:

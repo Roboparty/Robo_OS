@@ -9,6 +9,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,31 @@ def _normalize_repo(entry):
     raise ValueError(f'invalid repos entry: {entry!r}')
 
 
+ROS_DISTROS = ('foxy', 'humble', 'iron', 'jazzy', 'kilted', 'rolling')
+DEB_ARCHES = ('amd64', 'arm64', 'armhf', 'armel', 'i386', 'riscv64', 'ppc64el', 's390x')
+
+
+def _filter_reason(basename, filters):
+    """Return why the asset is rejected, or None when it passes the filters."""
+    if not filters:
+        return None
+
+    distro = (filters.get('ros_distro') or '').strip()
+    if distro:
+        match = re.search(r'_(' + '|'.join(ROS_DISTROS) + r')\.deb$', basename)
+        if match and match.group(1) != distro:
+            return f'ROS {match.group(1)}'
+
+    archs = filters.get('architectures') or []
+    if archs:
+        match = re.search(
+            r'_(' + '|'.join(DEB_ARCHES) + r')(?:_|\.deb$)', basename)
+        if match and match.group(1) not in archs:
+            return f'arch {match.group(1)}'
+
+    return None
+
+
 def _download_with_mirror(repo, env, tag=None):
     failures = []
     endpoint = f'repos/{repo}/releases/tags/{tag}' if tag else f'repos/{repo}/releases/latest'
@@ -184,7 +210,16 @@ def _download_with_gh(repo, env, tag=None):
     return [f'{repo}: download failed: {detail[:200]}']
 
 
-def download_all(repos):
+def _release_tag(repo, env, tag=None):
+    """Return the release tag that will be downloaded, or None."""
+    endpoint = f'repos/{repo}/releases/tags/{tag}' if tag else f'repos/{repo}/releases/latest'
+    data, error = _gh_json(['api', endpoint], env)
+    if error or not data:
+        return None
+    return data.get('tag_name') or tag
+
+
+def download_all(repos, state_path=None):
     if os.path.exists(TMP_DIR):
         shutil.rmtree(TMP_DIR)
     os.makedirs(TMP_DIR)
@@ -212,20 +247,46 @@ def download_all(repos):
         print(f'ℹ️ 仅同步仓库: {", ".join(sorted(only))}')
 
     failures = []
+    state = {}
+    if state_path and os.path.isfile(state_path):
+        try:
+            with open(state_path) as stream:
+                state = json.load(stream)
+        except (OSError, json.JSONDecodeError):
+            state = {}
+    force = os.environ.get('ROUTE_DEBS_FORCE') == '1'
+    state_dirty = False
+
     for entry in repos:
         repo, tag = _normalize_repo(entry)
         if only and repo not in only:
             continue
         label = f'{repo}@{tag}' if tag else repo
+        current = _release_tag(repo, env, tag)
+        if not force and current and state.get(repo) == current:
+            print(f'⏭️ {label} 未变化（{current}），跳过')
+            continue
         print(f'📥 拉取 {label} ...')
+        before = len(failures)
         if ASSET_MIRRORS:
             failures.extend(_download_with_mirror(repo, env, tag))
         else:
             failures.extend(_download_with_gh(repo, env, tag))
+        if len(failures) == before and current:
+            state[repo] = current
+            state_dirty = True
+
+    if state_path and state_dirty:
+        try:
+            os.makedirs(os.path.dirname(state_path) or '.', exist_ok=True)
+            with open(state_path, 'w') as stream:
+                json.dump(state, stream, indent=2, sort_keys=True)
+        except OSError as exc:
+            print(f'⚠️ 无法写入同步状态 {state_path}: {exc}')
     return failures
 
 
-def route_all(routing, incoming):
+def route_all(routing, incoming, filters=None):
     suites = list(routing.keys())
     for s in suites:
         os.makedirs(os.path.join(incoming, s), exist_ok=True)
@@ -239,6 +300,10 @@ def route_all(routing, incoming):
 
     for basename in debs:
         src = os.path.join(TMP_DIR, basename)
+        reason = _filter_reason(basename, filters)
+        if reason:
+            print(f'   ⛔ 全局过滤（{reason}）: {basename}')
+            continue
         dests = []
         matched_pattern = False
 
@@ -336,17 +401,22 @@ def main():
 
     repos = config['repos']
     routing = config['routing']
+    filters = config.get('filters') or {}
 
     print('=' * 50)
     print('  阶段 1: 下载所有仓库的 release .deb')
     print('=' * 50)
-    failures = download_all(repos)
+    if filters:
+        distro = filters.get('ros_distro') or 'any'
+        archs = ','.join(filters.get('architectures') or []) or 'any'
+        print(f'ℹ️ 全局过滤: ros={distro} arch={archs}')
+    failures = download_all(repos, os.path.join(incoming, '.route_state.json'))
 
     print()
     print('=' * 50)
     print('  阶段 2: 按 routing.yaml 分拣')
     print('=' * 50)
-    manifest = route_all(routing, incoming)
+    manifest = route_all(routing, incoming, filters)
 
     print_version_summary(manifest, incoming)
 

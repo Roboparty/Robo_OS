@@ -9,6 +9,16 @@
 # 本文件不提供版本协商、设备下载、签名、云端中继或远程日志；
 # 这些能力需要 rp_client / 云端 OTA 服务另行实现。
 
+# filters: 全局硬过滤，先于 routing 规则执行。任何仓库的 Release 资产
+#          都必须满足这里，才进入 suite 匹配。
+#          ros_distro:    只收该发行版的资产；文件名带其它发行版后缀的
+#                         直接拒绝（例如 *_amd64_humble.deb）。
+#          architectures: 只收这些架构；文件名带其它架构的直接拒绝。
+#                         允许 "all"（与架构无关的包）。
+filters:
+  ros_distro: jazzy
+  architectures: [amd64, arm64, all]
+
 repos:
   # 基础与元包
   - Roboparty/roboparty_base

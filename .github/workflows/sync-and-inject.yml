@@ -11,6 +11,11 @@ on:
       - 'scripts/route_debs.py'
       - 'scripts/bot_inject.sh'
   workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略已同步的 tag，强制重新下载所有仓库'
+        type: boolean
+        default: false
 
 concurrency:
   group: apt-sync
@@ -38,6 +43,7 @@ jobs:
           # mirrors return 504 on large assets, so download directly.
           ROUTE_DEBS_PROXY: http://127.0.0.1:7890
           ROUTE_DEBS_TIMEOUT: "900"
+          ROUTE_DEBS_FORCE: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
         run: python3 scripts/route_debs.py --strict routing.yaml /srv/apt-incoming/
 
       - name: Inject into APT repo

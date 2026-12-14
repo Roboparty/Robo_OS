@@ -61,6 +61,8 @@ repos:
   - repo: Roboparty/roboparty_build
     tag: firmware
   - Roboparty/roboparty_rp_head
+  # 头部应用（deb/roboparty_realtime）。Architecture: all，x86/arm64 共用同一文件。
+  - Roboparty/roboparty_realtime
   - Roboparty/roboparty_rdk
   - Roboparty/robopi_firmware
   # Jetson Orin NX GPU 运行时（L4T 39.2.1）
@@ -127,6 +129,11 @@ routing:
     - pattern: "roboparty-onnxruntime_*_arm64.deb"
     - pattern: "roboparty-rp-head_*_amd64.deb"
     - pattern: "roboparty-rp-head_*_arm64.deb"
+    # 头部应用：roboparty-headapp 是 Architecture: all（x86/arm64 共用）。
+    # 若后续改成按架构分包，amd64/arm64 规则已在此就位。
+    - pattern: "roboparty-headapp_*_all.deb"
+    - pattern: "roboparty-headapp_*_amd64.deb"
+    - pattern: "roboparty-headapp_*_arm64.deb"
 
     # 服务与板端工具
     # rp_server 依赖 robopi-tui >= 1.1.2。

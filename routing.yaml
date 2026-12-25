@@ -37,6 +37,7 @@ repos:
   - Roboparty/roboparty_bms
   - Roboparty/roboparty_dexhand
   - Roboparty/roboparty_camera
+  - Roboparty/roboparty_ego
   - Roboparty/OrbbecSDK_v2
   - Roboparty/roboparty_lidar
   - Roboparty/roboparty_navigation
@@ -105,6 +106,9 @@ routing:
     - pattern: "roboparty-inference_*_arm64.deb"
     - pattern: "roboparty-camera_*_amd64.deb"
     - pattern: "roboparty-camera_*_arm64.deb"
+    # EGO Noble：按上游公开分发范围收包；SDK 和元包待 EGO-SW-04 授权。
+    - pattern: "roboparty-ego-udev_*_arm64.deb"
+    - pattern: "roboparty-ego-tools_*_arm64.deb"
     # Orbbec SDK v2（debian/control: Package orbbecsdk, Architecture any）。
     - pattern: "orbbecsdk_*_amd64.deb"
     - pattern: "orbbecsdk_*_arm64.deb"

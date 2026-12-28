@@ -263,9 +263,12 @@ def download_all(repos, state_path=None):
             continue
         label = f'{repo}@{tag}' if tag else repo
         current = _release_tag(repo, env, tag)
+        # TMP_DIR is recreated on every run and bot_inject.sh may remove
+        # unreferenced packages. A release tag being unchanged does not mean
+        # its assets are still present in the APT repository, so never skip a
+        # release solely because it was seen in .route_state.json.
         if not force and current and state.get(repo) == current:
-            print(f'⏭️ {label} 未变化（{current}），跳过')
-            continue
+            print(f'♻️ {label} 已同步过（{current}），重新校验并下载资产')
         print(f'📥 拉取 {label} ...')
         before = len(failures)
         if ASSET_MIRRORS:
